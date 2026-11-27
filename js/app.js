@@ -56,6 +56,21 @@ const app = {
         return;
       }
 
+      // Validasi saldo dompet (wajib cukup, jika tidak maka pengeluaran ditolak)
+      const walletStats = ui.getWalletStats();
+      const currentWalletBal = walletStats[walletId] ? walletStats[walletId].remaining : 0;
+      const walletObj = state.wallets.find(w => w.id === walletId);
+      const walletName = walletObj ? walletObj.name : 'Dompet';
+
+      if (amount > currentWalletBal) {
+        const shortage = amount - currentWalletBal;
+        alert(`Pengeluaran tidak dapat dilakukan!\n\nSaldo dompet "${walletName}" saat ini (${utils.formatRupiah(currentWalletBal)}) tidak mencukupi untuk pengeluaran ${utils.formatRupiah(amount)}.\nKekurangan: ${utils.formatRupiah(shortage)}.\n\nSilakan transfer dana dari dompet lain atau tambahkan sisa saldo bank ke dompet ini.`);
+        if (typeof ui !== 'undefined' && ui.showToast) {
+          ui.showToast(`❌ Saldo dompet ${walletName} tidak cukup (kurang ${utils.formatRupiah(shortage)}).`, 'error');
+        }
+        return;
+      }
+
       // Validasi saldo bank saat ini
       const bankStats = ui.getBankStats();
       const currentBankBal = bankStats[bankId] ? bankStats[bankId].current : 0;
@@ -93,33 +108,46 @@ const app = {
         return;
       }
 
-      const allocations = ui.getIncomeAllocations();
-      if (!allocations || allocations.length === 0) {
-        alert('Silakan tentukan minimal 1 dompet untuk pembagian pemasukan ini.');
-        return;
-      }
-
-      const totalAllocated = allocations.reduce((sum, item) => sum + item.amount, 0);
-      if (totalAllocated !== amount) {
-        alert(`Total alokasi pembagian ke dompet (${utils.formatRupiah(totalAllocated)}) harus sama persis dengan total nominal pemasukan (${utils.formatRupiah(amount)}).\n\nSisa selisih: ${utils.formatRupiah(amount - totalAllocated)}`);
-        return;
-      }
-
+      const saveBankOnly = document.getElementById('income-save-bank-only')?.checked;
       const finalDesc = descVal || 'Pemasukan';
 
-      allocations.forEach(alloc => {
-        const allocTx = {
-          walletId: alloc.walletId,
+      if (saveBankOnly) {
+        state.transactions.push({
           bankId,
-          amount: alloc.amount,
-          category: alloc.walletName,
-          desc: finalDesc + (allocations.length > 1 ? ` (${alloc.walletName})` : ''),
-          type: 'in',
+          amount,
+          category: 'Pemasukan Bank',
+          desc: finalDesc,
+          type: 'bank_in',
           date: dateFormatted,
           fullDate
-        };
-        state.transactions.push(allocTx);
-      });
+        });
+      } else {
+        const allocations = ui.getIncomeAllocations();
+        if (!allocations || allocations.length === 0) {
+          alert('Silakan tentukan minimal 1 dompet untuk pembagian pemasukan ini.');
+          return;
+        }
+
+        const totalAllocated = allocations.reduce((sum, item) => sum + item.amount, 0);
+        if (totalAllocated !== amount) {
+          alert(`Total alokasi pembagian ke dompet (${utils.formatRupiah(totalAllocated)}) harus sama persis dengan total nominal pemasukan (${utils.formatRupiah(amount)}).\n\nSisa selisih: ${utils.formatRupiah(amount - totalAllocated)}`);
+          return;
+        }
+
+        allocations.forEach(alloc => {
+          const allocTx = {
+            walletId: alloc.walletId,
+            bankId,
+            amount: alloc.amount,
+            category: alloc.walletName,
+            desc: finalDesc + (allocations.length > 1 ? ` (${alloc.walletName})` : ''),
+            type: 'in',
+            date: dateFormatted,
+            fullDate
+          };
+          state.transactions.push(allocTx);
+        });
+      }
     }
 
     state.saveData();
@@ -128,9 +156,22 @@ const app = {
     if (descInput) descInput.value = '';
     const catSelect = document.getElementById('tx-category-select');
     if (catSelect) catSelect.value = '';
+    const saveBankOnlyCheckbox = document.getElementById('income-save-bank-only');
+    const wasBankOnly = saveBankOnlyCheckbox?.checked;
+    if (saveBankOnlyCheckbox) {
+      saveBankOnlyCheckbox.checked = false;
+      ui.onToggleIncomeBankOnly(false);
+    }
 
     this.renderAll();
     ui.switchTab('dashboard');
+
+    if (wasBankOnly) {
+      const { unallocated } = ui.getUnallocatedBankBalance();
+      if (unallocated > 0) {
+        ui.openAllocateBankModal();
+      }
+    }
   },
 
   deleteTransaction(index) {
@@ -187,14 +228,21 @@ const app = {
     }
 
     // Validasi saldo dompet tidak boleh melebihi total kas bank
-    const totalBankBalance = state.banks.reduce((sum, b) => sum + Number(b.balance || 0), 0);
-    const otherWalletsTotal = state.wallets
-      .filter(w => w.id !== editId)
-      .reduce((sum, w) => sum + Number(w.budget || 0), 0);
+    const { totalBankCash, totalWalletsCash } = ui.getUnallocatedBankBalance();
+    const walletStats = ui.getWalletStats();
+    let otherWalletsRemaining = totalWalletsCash;
+    let walletDelta = 0;
 
-    const maxAllowed = Math.max(0, totalBankBalance - otherWalletsTotal);
+    if (editId && walletStats[editId]) {
+      const existingWallet = state.wallets.find(w => w.id === editId);
+      const oldBudget = Number(existingWallet?.budget || 0);
+      otherWalletsRemaining = totalWalletsCash - walletStats[editId].remaining;
+      walletDelta = walletStats[editId].remaining - oldBudget;
+    }
+
+    const maxAllowed = Math.max(0, totalBankCash - otherWalletsRemaining - walletDelta);
     if (budget > maxAllowed) {
-      alert(`Alokasi saldo dompet melebihi total kas bank!\n\nTotal Saldo Bank: ${utils.formatRupiah(totalBankBalance)}\nTeralokasi ke dompet lain: ${utils.formatRupiah(otherWalletsTotal)}\nMaksimal yang dapat dialokasikan untuk dompet ini: ${utils.formatRupiah(maxAllowed)}`);
+      alert(`Alokasi saldo dompet melebihi total kas bank!\n\nTotal Saldo Bank: ${utils.formatRupiah(totalBankCash)}\nTeralokasi ke dompet lain: ${utils.formatRupiah(otherWalletsRemaining)}\nMaksimal saldo awal yang dapat dialokasikan untuk dompet ini: ${utils.formatRupiah(maxAllowed)}`);
       return;
     }
 
@@ -292,6 +340,12 @@ const app = {
     ui.resetBankForm();
     ui.toggleModalBank(false);
     this.renderAll();
+
+    const { unallocated } = ui.getUnallocatedBankBalance();
+    if (unallocated > 0) {
+      ui.showToast(`💡 Tersedia sisa saldo bank ${utils.formatRupiah(unallocated)} yang belum masuk dompet.`, 'info');
+      ui.openAllocateBankModal();
+    }
   },
 
   editBank(id) {
@@ -371,6 +425,174 @@ const app = {
     alert(`Sukses transfer ${utils.formatRupiah(amount)} dari ${fromBankObj?.name} ke ${toBankObj?.name}.`);
   },
 
+  transferBetweenWallets(e) {
+    e.preventDefault();
+    const fromId = document.getElementById('wallet-transfer-from')?.value;
+    const toId = document.getElementById('wallet-transfer-to')?.value;
+    const amountVal = document.getElementById('wallet-transfer-amount')?.value;
+    const note = document.getElementById('wallet-transfer-note')?.value.trim() || 'Transfer Dana Dompet';
+
+    if (!fromId || !toId) {
+      alert('Pilih dompet pengirim dan dompet tujuan.');
+      return;
+    }
+    if (fromId === toId) {
+      alert('Dompet pengirim dan dompet tujuan tidak boleh sama.');
+      return;
+    }
+
+    const amount = utils.parseNumber(amountVal);
+    if (isNaN(amount) || amount <= 0) {
+      alert('Masukkan nominal transfer dompet yang valid.');
+      return;
+    }
+
+    const walletStats = ui.getWalletStats();
+    const currentFromBal = walletStats[fromId] ? walletStats[fromId].remaining : 0;
+    const fromWalletObj = state.wallets.find(w => w.id === fromId);
+    const toWalletObj = state.wallets.find(w => w.id === toId);
+
+    if (amount > currentFromBal) {
+      alert(`Saldo dompet "${fromWalletObj?.name || 'Dompet'}" (${utils.formatRupiah(currentFromBal)}) tidak mencukupi untuk transfer sebesar ${utils.formatRupiah(amount)}.`);
+      return;
+    }
+
+    const now = new Date();
+    state.transactions.push({
+      type: 'wallet_transfer',
+      fromWalletId: fromId,
+      toWalletId: toId,
+      amount,
+      desc: `${note} (${fromWalletObj?.name} ➔ ${toWalletObj?.name})`,
+      category: 'Transfer Dompet',
+      date: now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
+      fullDate: now.toISOString()
+    });
+
+    state.saveData();
+    ui.toggleModalWalletAction(false);
+    this.renderAll();
+    ui.showToast(`✅ Berhasil memindahkan ${utils.formatRupiah(amount)} dari ${fromWalletObj?.name} ke ${toWalletObj?.name}.`, 'success');
+  },
+
+  allocateBankToWallet(e) {
+    e.preventDefault();
+    const walletId = document.getElementById('allocate-wallet-select')?.value;
+    const amountVal = document.getElementById('allocate-amount')?.value;
+    const note = document.getElementById('allocate-note')?.value.trim() || 'Alokasi Sisa Saldo Bank';
+
+    if (!walletId) {
+      alert('Pilih dompet tujuan terlebih dahulu.');
+      return;
+    }
+
+    const amount = utils.parseNumber(amountVal);
+    if (isNaN(amount) || amount <= 0) {
+      alert('Masukkan nominal alokasi yang valid.');
+      return;
+    }
+
+    const { unallocated } = ui.getUnallocatedBankBalance();
+    if (amount > unallocated) {
+      alert(`Nominal melebihi sisa saldo bank yang tersedia (${utils.formatRupiah(unallocated)}).`);
+      return;
+    }
+
+    const walletObj = state.wallets.find(w => w.id === walletId);
+    const now = new Date();
+    state.transactions.push({
+      type: 'wallet_alloc',
+      walletId,
+      amount,
+      desc: `${note} (${walletObj?.name || 'Dompet'})`,
+      category: 'Alokasi Bank',
+      date: now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
+      fullDate: now.toISOString()
+    });
+
+    state.saveData();
+    this.renderAll();
+
+    const remainingUnallocated = ui.getUnallocatedBankBalance().unallocated;
+    ui.showToast(`✅ ${utils.formatRupiah(amount)} berhasil ditambahkan ke dompet ${walletObj?.name || 'Dompet'}.`, 'success');
+
+    if (remainingUnallocated > 0) {
+      ui.openAllocateBankModal(walletId);
+    } else {
+      ui.toggleModalAllocateBank(false);
+    }
+  },
+
+  saveBankIncome(e) {
+    e.preventDefault();
+    const bankId = document.getElementById('bank-income-bank-select')?.value;
+    const amountVal = document.getElementById('bank-income-amount')?.value;
+    const descInput = document.getElementById('bank-income-desc')?.value.trim();
+    const mode = document.querySelector('input[name="bank-income-mode"]:checked')?.value || 'bank_only';
+
+    if (!bankId) {
+      alert('Pilih rekening bank penerima pemasukan.');
+      return;
+    }
+
+    const amount = utils.parseNumber(amountVal);
+    if (isNaN(amount) || amount <= 0) {
+      alert('Masukkan nominal pemasukan yang valid.');
+      return;
+    }
+
+    const bankObj = state.banks.find(b => b.id === bankId);
+    const bankName = bankObj ? bankObj.name : 'Bank';
+    const desc = descInput || `Pemasukan ${bankName}`;
+    const now = new Date();
+    const dateFormatted = now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+    const fullDate = now.toISOString();
+
+    if (mode === 'direct_wallet') {
+      const walletId = document.getElementById('bank-income-wallet')?.value;
+      if (!walletId) {
+        alert('Pilih dompet tujuan pemasukan.');
+        return;
+      }
+      const walletObj = state.wallets.find(w => w.id === walletId);
+      state.transactions.push({
+        type: 'in',
+        bankId,
+        walletId,
+        amount,
+        category: walletObj?.name || 'Pemasukan',
+        desc,
+        date: dateFormatted,
+        fullDate
+      });
+
+      state.saveData();
+      ui.toggleModalBankIncome(false);
+      this.renderAll();
+      ui.showToast(`✅ Pemasukan ${utils.formatRupiah(amount)} masuk ke ${bankName} & dompet ${walletObj?.name}.`, 'success');
+    } else {
+      state.transactions.push({
+        type: 'bank_in',
+        bankId,
+        amount,
+        category: 'Pemasukan Bank',
+        desc,
+        date: dateFormatted,
+        fullDate
+      });
+
+      state.saveData();
+      ui.toggleModalBankIncome(false);
+      this.renderAll();
+      ui.showToast(`✅ Pemasukan ${utils.formatRupiah(amount)} masuk ke kas ${bankName}.`, 'success');
+
+      const { unallocated } = ui.getUnallocatedBankBalance();
+      if (unallocated > 0) {
+        ui.openAllocateBankModal();
+      }
+    }
+  },
+
   exportData() {
     const backupData = {
       banks: state.banks,
@@ -435,11 +657,13 @@ const app = {
 
       const parsed = this.parseBankNotification(rawText);
       if (parsed && parsed.amount > 0) {
-        this.processTransactionRecord(parsed);
+        const recorded = this.processTransactionRecord(parsed);
 
-        // Munculkan popup konfirmasi agar di HP langsung terlihat jelas
-        const symbol = parsed.type === 'in' ? '+' : '-';
-        alert(`⚡ Transaksi Otomatis Berhasil Dicatat!\n\nRekening: ${parsed.bankName}\nNominal: ${symbol}${utils.formatRupiah(parsed.amount)}\nKeterangan: ${parsed.desc}\nTipe: ${parsed.type === 'in' ? 'Pemasukan' : 'Pengeluaran'}`);
+        if (recorded) {
+          // Munculkan popup konfirmasi agar di HP langsung terlihat jelas
+          const symbol = parsed.type === 'in' ? '+' : '-';
+          alert(`⚡ Transaksi Otomatis Berhasil Dicatat!\n\nRekening: ${parsed.bankName}\nNominal: ${symbol}${utils.formatRupiah(parsed.amount)}\nKeterangan: ${parsed.desc}\nTipe: ${parsed.type === 'in' ? 'Pemasukan' : 'Pengeluaran'}`);
+        }
 
         // Bersihkan parameter query dari URL address bar agar rapi
         const cleanUrl = window.location.pathname;
@@ -585,7 +809,7 @@ const app = {
   },
 
   processTransactionRecord(item) {
-    if (!item.amount || item.amount <= 0) return;
+    if (!item.amount || item.amount <= 0) return false;
 
     // 1. Cocokkan rekening Bank
     let matchedBank = null;
@@ -638,6 +862,17 @@ const app = {
       }
     }
 
+    if (item.type !== 'in' && matchedWallet) {
+      const walletStats = ui.getWalletStats();
+      const currentWalletBal = walletStats[matchedWallet.id]?.remaining || 0;
+      if (Number(item.amount) > currentWalletBal) {
+        if (typeof ui !== 'undefined' && ui.showToast) {
+          ui.showToast(`❌ Pengeluaran otomatis ditolak! Saldo dompet "${matchedWallet.name}" (${utils.formatRupiah(currentWalletBal)}) tidak cukup untuk ${utils.formatRupiah(item.amount)}.`, 'error');
+        }
+        return false;
+      }
+    }
+
     const now = new Date();
     const dateFormatted = item.date || now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
     const fullDate = item.fullDate || now.toISOString();
@@ -673,6 +908,7 @@ const app = {
     if (typeof ui !== 'undefined' && ui.showToast) {
       ui.showToast(toastMsg, item.type === 'in' ? 'success' : 'info');
     }
+    return true;
   },
 
   initWebhook() {
@@ -804,8 +1040,12 @@ const app = {
       // Fallback pemrosesan instan client-side untuk GitHub Pages
       const parsed = this.parseBankNotification(text);
       if (parsed && parsed.amount > 0) {
-        this.showSimulationResult(parsed, resultBox);
-        this.processTransactionRecord(parsed);
+        const recorded = this.processTransactionRecord(parsed);
+        if (recorded) {
+          this.showSimulationResult(parsed, resultBox);
+        } else if (resultBox) {
+          resultBox.innerHTML = `<span class="text-rose-600 font-bold">Pengeluaran ditolak karena saldo dompet terkait tidak mencukupi.</span>`;
+        }
       } else {
         if (resultBox) {
           resultBox.innerHTML = `<span class="text-rose-600 font-bold">Gagal mendeteksi nominal transaksi dari teks notifikasi.</span>`;

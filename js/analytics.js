@@ -31,7 +31,7 @@ const analytics = {
       filteredTxs.forEach(tx => {
         const m = new Date(tx.fullDate).getMonth();
         if (m >= 0 && m < 12) {
-          if (tx.type === 'in') incomeData[m] += Number(tx.amount || 0);
+          if (tx.type === 'in' || tx.type === 'bank_in') incomeData[m] += Number(tx.amount || 0);
           else if (tx.type === 'out') expenseData[m] += Number(tx.amount || 0);
         }
       });
@@ -46,7 +46,7 @@ const analytics = {
       filteredTxs.forEach(tx => {
         const day = new Date(tx.fullDate).getDate();
         if (day >= 1 && day <= daysInMonth) {
-          if (tx.type === 'in') incomeData[day - 1] += Number(tx.amount || 0);
+          if (tx.type === 'in' || tx.type === 'bank_in') incomeData[day - 1] += Number(tx.amount || 0);
           else if (tx.type === 'out') expenseData[day - 1] += Number(tx.amount || 0);
         }
       });

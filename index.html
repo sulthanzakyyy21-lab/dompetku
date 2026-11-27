@@ -285,6 +285,28 @@
             </div>
           </div>
 
+          <!-- Banner Otomatis Sisa Saldo Bank Belum Teralokasi -->
+          <div id="unallocated-bank-banner" class="hidden bg-gradient-to-r from-emerald-50 via-teal-50/70 to-sky-50 border border-emerald-300/80 rounded-2xl p-4 shadow-xs transition-all">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-start sm:items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center font-bold shadow-sm flex-shrink-0">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="font-bold text-xs sm:text-sm text-emerald-950">Sisa Saldo Bank Tersedia: <span id="dashboard-unallocated-amount" class="font-mono text-emerald-700">Rp 0</span></h3>
+                    <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900">Belum Masuk Dompet</span>
+                  </div>
+                  <p class="text-[11px] text-emerald-800/90 mt-0.5">Ada sisa kas di rekening bank yang belum dialokasikan. Tambahkan ke dompet mana saja sekarang.</p>
+                </div>
+              </div>
+              <button type="button" onclick="ui.openAllocateBankModal()" class="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95 flex-shrink-0">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                <span>Tambahkan ke Dompet</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Section Kantong & Pos Dompet (Alokasi) -->
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
             <div>
@@ -386,6 +408,24 @@
                 </span>
               </div>
               <span class="text-[11px] text-slate-400 mt-1 block">Kas bank = total pos dompet</span>
+            </div>
+          </div>
+
+          <!-- Banner Sisa Saldo Bank di Tab Bank -->
+          <div id="banks-unallocated-banner" class="hidden bg-gradient-to-r from-emerald-50 via-teal-50/70 to-sky-50 border border-emerald-300/80 rounded-2xl p-4 shadow-xs transition-all">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-start sm:items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center font-bold shadow-sm flex-shrink-0">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                </div>
+                <div>
+                  <h3 class="font-bold text-xs sm:text-sm text-emerald-950">Sisa Saldo Bank Belum Teralokasi: <span id="banks-unallocated-amount" class="font-mono text-emerald-700">Rp 0</span></h3>
+                  <p class="text-[11px] text-emerald-800/90">Tambahkan sisa saldo bank ini ke pos dompet mana saja agar kas bank &amp; dompet klop 100%.</p>
+                </div>
+              </div>
+              <button type="button" onclick="ui.openAllocateBankModal()" class="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95 flex-shrink-0">
+                <span>Alokasikan ke Dompet</span>
+              </button>
             </div>
           </div>
 
@@ -557,19 +597,23 @@
               <form id="tx-form" onsubmit="app.addTransaction(event)" class="space-y-4">
                 
                 <!-- Field Khusus Pengeluaran -->
-                <div id="expense-fields" class="space-y-4">
+                <div id="expense-fields" class="space-y-3">
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label for="tx-wallet" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Pilih Dompet / Pos</label>
-                      <select id="tx-wallet" class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-3 sm:py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition cursor-pointer">
+                      <select id="tx-wallet" onchange="ui.updateExpenseWalletStatus()" class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-3 sm:py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition cursor-pointer">
                       </select>
                     </div>
 
                     <div>
                       <label for="tx-bank-out" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Ambil dari Bank</label>
-                      <select id="tx-bank-out" class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-3 sm:py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition cursor-pointer">
+                      <select id="tx-bank-out" onchange="ui.updateExpenseWalletStatus()" class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-3 sm:py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition cursor-pointer">
                       </select>
                     </div>
+                  </div>
+                  <div id="tx-wallet-balance-info" class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span class="text-slate-600">Saldo dompet tersedia: <strong id="tx-wallet-available-text" class="font-mono text-slate-900">Rp 0</strong></span>
+                    <span id="tx-wallet-status-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 self-start sm:self-auto">Saldo Cukup</span>
                   </div>
                 </div>
 
@@ -609,25 +653,35 @@
 
                 <!-- Section Pembagian Pemasukan ke Dompet -->
                 <div id="income-split-section" class="hidden space-y-3 pt-3 border-t border-slate-100">
-                  <div class="flex items-center justify-between">
+                  <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-sky-50/70 border border-sky-200/80 cursor-pointer select-none">
+                    <input type="checkbox" id="income-save-bank-only" onchange="ui.onToggleIncomeBankOnly(this.checked)" class="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer">
                     <div>
-                      <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Pembagian ke Dompet</span>
-                      <p class="text-[11px] text-slate-400">Tentukan alokasi uang masuk ini ke dompet Anda.</p>
+                      <span class="text-xs font-bold text-slate-800 block">Simpan ke Kas Bank dulu (jadi Sisa Saldo Bank)</span>
+                      <span class="text-[10px] text-slate-500">Nanti Anda bisa tambahkan sisa saldo ini ke dompet mana saja.</span>
                     </div>
-                    <button type="button" onclick="ui.addIncomeSplitRow()" class="text-[10px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200/80 transition flex items-center gap-1 cursor-pointer active:scale-95">
-                      <span>+ Tambah Dompet</span>
-                    </button>
-                  </div>
+                  </label>
 
-                  <div id="income-split-rows" class="space-y-2.5">
-                  </div>
-
-                  <div id="income-split-summary" class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div class="flex items-center gap-3">
-                      <span>Teralokasi: <strong id="split-allocated-text" class="font-bold text-slate-900 font-mono">Rp 0</strong></span>
-                      <span>Sisa: <strong id="split-remaining-text" class="font-bold text-amber-600 font-mono">Rp 0</strong></span>
+                  <div id="income-split-controls" class="space-y-3">
+                    <div class="flex items-center justify-between">
+                      <div>
+                        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Pembagian ke Dompet</span>
+                        <p class="text-[11px] text-slate-400">Tentukan alokasi uang masuk ini ke dompet Anda.</p>
+                      </div>
+                      <button type="button" onclick="ui.addIncomeSplitRow()" class="text-[10px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200/80 transition flex items-center gap-1 cursor-pointer active:scale-95">
+                        <span>+ Tambah Dompet</span>
+                      </button>
                     </div>
-                    <span id="split-status-badge" class="self-start sm:self-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Belum Pas</span>
+
+                    <div id="income-split-rows" class="space-y-2.5">
+                    </div>
+
+                    <div id="income-split-summary" class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div class="flex items-center gap-3">
+                        <span>Teralokasi: <strong id="split-allocated-text" class="font-bold text-slate-900 font-mono">Rp 0</strong></span>
+                        <span>Sisa: <strong id="split-remaining-text" class="font-bold text-amber-600 font-mono">Rp 0</strong></span>
+                      </div>
+                      <span id="split-status-badge" class="self-start sm:self-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Belum Pas</span>
+                    </div>
                   </div>
                 </div>
 
@@ -713,7 +767,12 @@
         </div>
 
         <div>
-          <label for="wallet-budget" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Saldo Awal (Rp)</label>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="wallet-budget" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">Saldo Awal (Rp)</label>
+            <button type="button" id="btn-fill-wallet-unallocated" onclick="ui.fillWalletModalFromUnallocated()" class="hidden text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md transition cursor-pointer">
+              + Pakai Sisa Bank (<span id="wallet-modal-unallocated-text" class="font-mono">Rp 0</span>)
+            </button>
+          </div>
           <input type="text" inputmode="numeric" id="wallet-budget" placeholder=""
             class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition placeholder-slate-400 font-mono">
         </div>
@@ -1059,6 +1118,248 @@
         </button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- MODAL AKSI & TRANSFER DANA DOMPET (SAAT KARTU DOMPET DITEKAN) -->
+  <div id="modal-wallet-action" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-4 z-50">
+    <div class="bg-white rounded-2xl p-4 sm:p-6 w-full max-w-md shadow-2xl max-h-[92vh] overflow-y-auto animate-modal border border-slate-200 space-y-4 custom-scrollbar">
+      <div class="flex justify-between items-start">
+        <div class="flex items-center gap-3">
+          <div id="action-wallet-avatar" class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shadow-xs">D</div>
+          <div>
+            <h3 id="action-wallet-name" class="font-bold text-slate-900 text-base leading-tight">Nama Dompet</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Saldo tersedia: <strong id="action-wallet-balance" class="font-mono text-slate-900">Rp 0</strong></p>
+          </div>
+        </div>
+        <button type="button" onclick="ui.toggleModalWalletAction(false)" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Pilihan Aksi Dompet -->
+      <div id="wallet-action-menu" class="space-y-2">
+        <button type="button" onclick="ui.showWalletTransferPanel(true)" class="w-full p-3.5 rounded-xl bg-gradient-to-r from-[#4899EA] to-[#67F3CE] hover:brightness-105 text-slate-950 font-bold text-xs shadow-sm transition flex items-center justify-between cursor-pointer active:scale-[0.99]">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+            <span>Transfer Dana Dompet</span>
+          </span>
+          <span class="text-[10px] font-semibold bg-white/60 px-2 py-0.5 rounded-full">Pindah Saldo</span>
+        </button>
+
+        <button type="button" id="btn-action-allocate-bank" onclick="ui.allocateToSelectedWallet()" class="hidden w-full p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 font-semibold text-xs transition flex items-center justify-between cursor-pointer active:scale-[0.99]">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+            <span>Tambah dari Sisa Saldo Bank</span>
+          </span>
+          <span id="action-unallocated-badge" class="text-[10px] font-mono font-bold bg-emerald-200/80 text-emerald-900 px-2 py-0.5 rounded-full">Rp 0</span>
+        </button>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" onclick="ui.expenseFromSelectedWallet()" class="p-2.5 rounded-xl bg-slate-50 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-700 hover:text-rose-700 font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
+            <span>Pengeluaran</span>
+          </button>
+          <button type="button" onclick="ui.editSelectedWallet()" class="p-2.5 rounded-xl bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-sky-200 text-slate-700 hover:text-sky-700 font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+            <span>Edit Dompet</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Form Transfer Dana Dompet -->
+      <div id="wallet-transfer-panel" class="hidden pt-3 border-t border-slate-100 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Transfer Dana Antar Dompet</span>
+          <button type="button" onclick="ui.showWalletTransferPanel(false)" class="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer">Tutup Form</button>
+        </div>
+
+        <form onsubmit="app.transferBetweenWallets(event)" class="space-y-3">
+          <div>
+            <label for="wallet-transfer-from" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Dari Dompet</label>
+            <select id="wallet-transfer-from" onchange="ui.onWalletTransferSourceChange()" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"></select>
+          </div>
+
+          <div>
+            <label for="wallet-transfer-to" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Ke Dompet Tujuan</label>
+            <select id="wallet-transfer-to" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"></select>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="wallet-transfer-amount" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">Nominal Transfer (Rp)</label>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="ui.setQuickWalletTransferAmount(50000)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">50rb</button>
+                <button type="button" onclick="ui.setQuickWalletTransferAmount(100000)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">100rb</button>
+                <button type="button" onclick="ui.setQuickWalletTransferAmount('all')" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 hover:bg-sky-200 text-sky-800 cursor-pointer">Semua</button>
+              </div>
+            </div>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-sky-700 font-mono">Rp</span>
+              <input type="text" inputmode="numeric" id="wallet-transfer-amount" placeholder="0" required
+                class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 font-mono">
+            </div>
+          </div>
+
+          <div>
+            <label for="wallet-transfer-note" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Catatan (Opsional)</label>
+            <input type="text" id="wallet-transfer-note" placeholder="Contoh: Tambah anggaran makan"
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
+          </div>
+
+          <button type="submit" class="w-full bg-gradient-to-r from-[#4899EA] to-[#67F3CE] hover:brightness-105 text-slate-950 font-bold py-2.5 rounded-xl text-xs transition shadow-sm cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.99]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+            <span>Pindahkan Dana Dompet</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL OTOMATIS ALOKASI SISA SALDO BANK KE DOMPET -->
+  <div id="modal-allocate-bank" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-4 z-50">
+    <div class="bg-white rounded-2xl p-4 sm:p-6 w-full max-w-md shadow-2xl max-h-[92vh] overflow-y-auto animate-modal border border-slate-200 space-y-4 custom-scrollbar">
+      <div class="flex justify-between items-start">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </div>
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">Alokasi Sisa Saldo Bank</h3>
+            <p class="text-[11px] text-slate-400">Tambahkan sisa saldo bank yang tersedia ke dompet mana saja.</p>
+          </div>
+        </div>
+        <button type="button" onclick="ui.toggleModalAllocateBank(false)" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">Sisa Saldo Bank Tersedia</span>
+          <span id="allocate-available-text" class="text-lg font-black text-emerald-900 font-mono">Rp 0</span>
+        </div>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900">Siap Dibagi</span>
+      </div>
+
+      <div>
+        <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Pilih Cepat Dompet Tujuan</span>
+        <div id="allocate-wallet-pills" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <form onsubmit="app.allocateBankToWallet(event)" class="space-y-3.5">
+        <div>
+          <label for="allocate-wallet-select" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Tambahkan ke Dompet</label>
+          <select id="allocate-wallet-select" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"></select>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="allocate-amount" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">Nominal (Rp)</label>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="ui.setQuickAllocateAmount(0.25)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">25%</button>
+              <button type="button" onclick="ui.setQuickAllocateAmount(0.5)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">50%</button>
+              <button type="button" onclick="ui.setQuickAllocateAmount(1)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 cursor-pointer">Semua Sisa</button>
+            </div>
+          </div>
+          <div class="relative">
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-700 font-mono">Rp</span>
+            <input type="text" inputmode="numeric" id="allocate-amount" placeholder="0" required
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono">
+          </div>
+        </div>
+
+        <div>
+          <label for="allocate-note" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Catatan (Opsional)</label>
+          <input type="text" id="allocate-note" placeholder="Alokasi Sisa Saldo Bank"
+            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="submit" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl text-xs transition shadow-xs cursor-pointer active:scale-[0.99]">
+            Tambahkan ke Dompet
+          </button>
+          <button type="button" onclick="ui.toggleModalAllocateBank(false)" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition cursor-pointer">
+            Nanti
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PEMASUKAN PER BANK -->
+  <div id="modal-bank-income" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-4 z-50">
+    <div class="bg-white rounded-2xl p-4 sm:p-6 w-full max-w-md shadow-2xl max-h-[92vh] overflow-y-auto animate-modal border border-slate-200 space-y-4 custom-scrollbar">
+      <div class="flex justify-between items-start">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          </div>
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">Catat Pemasukan Bank</h3>
+            <p class="text-[11px] text-slate-400">Tambahkan saldo pemasukan langsung ke rekening bank.</p>
+          </div>
+        </div>
+        <button type="button" onclick="ui.toggleModalBankIncome(false)" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form onsubmit="app.saveBankIncome(event)" class="space-y-3.5">
+        <div>
+          <label for="bank-income-bank-select" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Rekening Bank Penerima</label>
+          <select id="bank-income-bank-select" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"></select>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="bank-income-amount" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">Nominal Pemasukan (Rp)</label>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="ui.setQuickBankIncomeAmount(100000)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">+100rb</button>
+              <button type="button" onclick="ui.setQuickBankIncomeAmount(500000)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">+500rb</button>
+              <button type="button" onclick="ui.setQuickBankIncomeAmount(1000000)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 cursor-pointer">+1jt</button>
+            </div>
+          </div>
+          <div class="relative">
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-700 font-mono">Rp</span>
+            <input type="text" inputmode="numeric" id="bank-income-amount" placeholder="0" required
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono">
+          </div>
+        </div>
+
+        <div>
+          <label for="bank-income-desc" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Keterangan / Sumber Dana</label>
+          <input type="text" id="bank-income-desc" placeholder="Contoh: Gaji, Transfer Masuk, Bonus"
+            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+          <span class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">Tujuan Saldo Masuk</span>
+          <label class="flex items-start gap-2 cursor-pointer">
+            <input type="radio" name="bank-income-mode" value="bank_only" checked onchange="ui.onBankIncomeModeChange()" class="mt-0.5 text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+            <span class="text-xs text-slate-700">
+              <strong class="block text-slate-900">Masuk ke Bank (jadi Sisa Saldo Bank)</strong>
+              <span class="text-[10px] text-slate-500">Setelah disimpan, Anda bisa otomatis menambahkannya ke dompet mana saja.</span>
+            </span>
+          </label>
+          <label class="flex items-start gap-2 cursor-pointer">
+            <input type="radio" name="bank-income-mode" value="direct_wallet" onchange="ui.onBankIncomeModeChange()" class="mt-0.5 text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+            <span class="text-xs text-slate-700">
+              <strong class="block text-slate-900">Langsung Masukkan ke Dompet Tertentu</strong>
+              <span class="text-[10px] text-slate-500">Saldo bank &amp; saldo dompet terpilih langsung bertambah bersamaan.</span>
+            </span>
+          </label>
+
+          <div id="bank-income-wallet-wrap" class="hidden pt-1">
+            <select id="bank-income-wallet" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"></select>
+          </div>
+        </div>
+
+        <button type="submit" class="w-full bg-gradient-to-r from-[#67F3CE] to-[#4899EA] hover:brightness-105 text-slate-950 font-bold py-3 rounded-xl text-xs transition shadow-sm cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.99]">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+          <span>Simpan Pemasukan Bank</span>
+        </button>
+      </form>
     </div>
   </div>
 

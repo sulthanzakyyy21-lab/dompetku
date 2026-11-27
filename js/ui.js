@@ -2,6 +2,7 @@ const ui = {
   isNotificationOpen: false,
   selectedTxWalletTab: 'all',
   selectedBankFilterTab: 'all',
+  selectedActionWalletId: null,
 
   init() {
     document.addEventListener('click', (e) => {
@@ -28,10 +29,16 @@ const ui = {
         this.toggleModalBank(false);
         this.toggleModalBankTransfer(false);
         this.toggleModalWebhook(false);
+        this.toggleModalWalletAction(false);
+        this.toggleModalAllocateBank(false);
+        this.toggleModalBankIncome(false);
       }
     });
 
-    const currencyIds = ['tx-amount', 'wallet-budget', 'wallet-max-limit', 'wallet-monthly-limit', 'bank-balance', 'transfer-amount'];
+    const currencyIds = [
+      'tx-amount', 'wallet-budget', 'wallet-max-limit', 'wallet-monthly-limit',
+      'bank-balance', 'transfer-amount', 'wallet-transfer-amount', 'allocate-amount', 'bank-income-amount'
+    ];
     currencyIds.forEach(id => {
       const el = document.getElementById(id);
       if (el) utils.setupCurrencyInput(el);
@@ -273,6 +280,7 @@ const ui = {
           <span>Simpan Pengeluaran</span>
         `;
       }
+      this.updateExpenseWalletStatus();
     } else {
       if (btnIn) btnIn.className = "py-2.5 text-xs font-semibold rounded-lg bg-white text-emerald-700 shadow-sm border border-slate-200 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98";
       if (btnOut) btnOut.className = "py-2.5 text-xs font-medium rounded-lg text-slate-500 hover:text-slate-800 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98";
@@ -283,6 +291,8 @@ const ui = {
       if (catWrapper) catWrapper.classList.add('hidden');
 
       this.initIncomeSplit();
+      const saveBankOnlyCheckbox = document.getElementById('income-save-bank-only');
+      if (saveBankOnlyCheckbox) this.onToggleIncomeBankOnly(saveBankOnlyCheckbox.checked);
 
       if (btnSubmit) {
         btnSubmit.className = "w-full bg-gradient-to-r from-[#67F3CE] to-[#4899EA] hover:brightness-105 active:scale-[0.99] text-slate-950 font-bold py-3.5 rounded-xl transition-all shadow-md shadow-[#67F3CE]/25 text-sm flex items-center justify-center gap-2 cursor-pointer";
@@ -291,6 +301,50 @@ const ui = {
           <span>Simpan Pemasukan & Alokasikan</span>
         `;
       }
+    }
+  },
+
+  onToggleIncomeBankOnly(isBankOnly) {
+    const controls = document.getElementById('income-split-controls');
+    const btnSubmit = document.getElementById('btn-submit-tx');
+    if (controls) {
+      controls.classList.toggle('hidden', !!isBankOnly);
+    }
+    if (btnSubmit && state.currentTxType === 'in') {
+      const label = isBankOnly ? 'Simpan Pemasukan ke Bank' : 'Simpan Pemasukan & Alokasikan';
+      btnSubmit.innerHTML = `
+        <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+        <span>${label}</span>
+      `;
+    }
+  },
+
+  updateExpenseWalletStatus() {
+    const infoBox = document.getElementById('tx-wallet-balance-info');
+    const availEl = document.getElementById('tx-wallet-available-text');
+    const badgeEl = document.getElementById('tx-wallet-status-badge');
+    const walletId = document.getElementById('tx-wallet')?.value;
+    if (!infoBox || !availEl || !badgeEl) return;
+
+    const walletStats = this.getWalletStats();
+    const walletBal = walletId && walletStats[walletId] ? walletStats[walletId].remaining : 0;
+    const amount = utils.parseNumber(document.getElementById('tx-amount')?.value) || 0;
+
+    availEl.innerText = utils.formatRupiah(walletBal);
+
+    if (amount > 0 && amount > walletBal) {
+      const shortage = amount - walletBal;
+      infoBox.className = 'p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2';
+      badgeEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 self-start sm:self-auto';
+      badgeEl.innerText = `Saldo Kurang ${utils.formatRupiah(shortage)} (Tidak Bisa)`;
+    } else if (walletBal <= 0) {
+      infoBox.className = 'p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2';
+      badgeEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 self-start sm:self-auto';
+      badgeEl.innerText = 'Saldo Kosong';
+    } else {
+      infoBox.className = 'p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2';
+      badgeEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 self-start sm:self-auto';
+      badgeEl.innerText = 'Saldo Cukup';
     }
   },
 
@@ -374,6 +428,8 @@ const ui = {
         }
       }
       this.updateIncomeSplitSummary();
+    } else {
+      this.updateExpenseWalletStatus();
     }
   },
 
@@ -452,7 +508,7 @@ const ui = {
           stats[tx.toBankId].transfersIn += amt;
           stats[tx.toBankId].current += amt;
         }
-      } else if (tx.type === 'in') {
+      } else if (tx.type === 'in' || tx.type === 'bank_in') {
         if (stats[tx.bankId]) {
           stats[tx.bankId].income += amt;
           stats[tx.bankId].current += amt;
@@ -468,11 +524,78 @@ const ui = {
     return stats;
   },
 
+  getWalletStats() {
+    const stats = {};
+    state.wallets.forEach(w => {
+      stats[w.id] = {
+        budget: Number(w.budget || 0),
+        income: 0,
+        allocIn: 0,
+        transfersIn: 0,
+        transfersOut: 0,
+        spent: 0,
+        weeklySpent: 0,
+        monthlySpent: 0,
+        remaining: Number(w.budget || 0)
+      };
+    });
+
+    state.transactions.forEach(tx => {
+      const amt = Number(tx.amount || 0);
+      if (tx.type === 'wallet_transfer') {
+        if (stats[tx.fromWalletId]) {
+          stats[tx.fromWalletId].transfersOut += amt;
+          stats[tx.fromWalletId].remaining -= amt;
+        }
+        if (stats[tx.toWalletId]) {
+          stats[tx.toWalletId].transfersIn += amt;
+          stats[tx.toWalletId].remaining += amt;
+        }
+      } else if (tx.type === 'wallet_alloc') {
+        if (stats[tx.walletId]) {
+          stats[tx.walletId].allocIn += amt;
+          stats[tx.walletId].remaining += amt;
+        }
+      } else if (tx.type === 'in') {
+        if (stats[tx.walletId]) {
+          stats[tx.walletId].income += amt;
+          stats[tx.walletId].remaining += amt;
+        }
+      } else if (tx.type === 'out') {
+        if (stats[tx.walletId]) {
+          stats[tx.walletId].spent += amt;
+          stats[tx.walletId].remaining -= amt;
+          if (utils.isWithinCurrentWeek(tx.fullDate)) stats[tx.walletId].weeklySpent += amt;
+          if (utils.isWithinCurrentMonth(tx.fullDate)) stats[tx.walletId].monthlySpent += amt;
+        }
+      }
+    });
+
+    return stats;
+  },
+
+  getUnallocatedBankBalance() {
+    const bankStats = this.getBankStats();
+    const walletStats = this.getWalletStats();
+    let totalBankCash = 0;
+    let totalWalletsCash = 0;
+
+    Object.values(bankStats).forEach(b => { totalBankCash += Number(b.current || 0); });
+    Object.values(walletStats).forEach(w => { totalWalletsCash += Number(w.remaining || 0); });
+
+    const diff = totalBankCash - totalWalletsCash;
+    return {
+      totalBankCash,
+      totalWalletsCash,
+      diff,
+      unallocated: Math.max(0, diff)
+    };
+  },
+
   renderBanks() {
     const bankListEl = document.getElementById('bank-list');
     const bankStats = this.getBankStats();
-    let totalBankCash = 0;
-    Object.values(bankStats).forEach(b => totalBankCash += Number(b.current || 0));
+    const { totalBankCash, diff, unallocated } = this.getUnallocatedBankBalance();
 
     // Update Overview pada Tab Bank
     const tabTotal = document.getElementById('banks-tab-total');
@@ -484,19 +607,8 @@ const ui = {
     // Sinkronisasi status di tab bank
     const tabSync = document.getElementById('banks-tab-sync');
     if (tabSync) {
-      let totalWalletsCash = 0;
-      state.wallets.forEach(w => {
-        let wSpent = 0, wIncome = 0;
-        state.transactions.forEach(tx => {
-          if (tx.walletId === w.id) {
-            if (tx.type === 'in') wIncome += Number(tx.amount || 0);
-            else if (tx.type === 'out') wSpent += Number(tx.amount || 0);
-          }
-        });
-        totalWalletsCash += (Number(w.budget || 0) + wIncome - wSpent);
-      });
-      const diff = Math.abs(totalBankCash - totalWalletsCash);
-      if (diff === 0) {
+      const absDiff = Math.abs(diff);
+      if (absDiff === 0) {
         tabSync.innerHTML = `
           <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -507,9 +619,21 @@ const ui = {
         tabSync.innerHTML = `
           <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-            Selisih ${utils.formatRupiah(diff)}
+            Selisih ${utils.formatRupiah(absDiff)}
           </span>
         `;
+      }
+    }
+
+    // Banner sisa saldo bank di tab bank
+    const banksUnallocatedBanner = document.getElementById('banks-unallocated-banner');
+    const banksUnallocatedAmt = document.getElementById('banks-unallocated-amount');
+    if (banksUnallocatedBanner) {
+      if (unallocated > 0) {
+        banksUnallocatedBanner.classList.remove('hidden');
+        if (banksUnallocatedAmt) banksUnallocatedAmt.innerText = utils.formatRupiah(unallocated);
+      } else {
+        banksUnallocatedBanner.classList.add('hidden');
       }
     }
 
@@ -538,7 +662,11 @@ const ui = {
                   <p class="text-[11px] text-slate-400">Rekening Kas Riil</p>
                 </div>
               </div>
-              <div class="flex items-center gap-1">
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="ui.openBankIncomeModal('${b.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold transition cursor-pointer active:scale-95 flex items-center gap-1" title="Tambah Pemasukan ke ${b.name}">
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                  <span>Pemasukan</span>
+                </button>
                 <button type="button" onclick="app.editBank('${b.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition cursor-pointer" title="Edit Rekening">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                 </button>
@@ -621,7 +749,7 @@ const ui = {
         const matchYear = state.filterYear === 'all' || d.getFullYear() === Number(state.filterYear);
         return matchMonth && matchYear;
       })
-      .filter(tx => tx.type === 'transfer' || tx.bankId || tx.fromBankId || tx.toBankId)
+      .filter(tx => tx.type !== 'wallet_transfer' && tx.type !== 'wallet_alloc' && (tx.type === 'transfer' || tx.type === 'bank_in' || tx.bankId || tx.fromBankId || tx.toBankId))
       .sort((a, b) => {
         const timeB = b.fullDate ? new Date(b.fullDate).getTime() : 0;
         const timeA = a.fullDate ? new Date(a.fullDate).getTime() : 0;
@@ -679,7 +807,7 @@ const ui = {
 
     const rowsHTML = targetTxs.map((tx, idx) => {
       const isTransfer = tx.type === 'transfer';
-      const isIncome = tx.type === 'in';
+      const isIncome = tx.type === 'in' || tx.type === 'bank_in';
       let sign = '-';
       let colorClass = 'text-slate-900';
       let bankLabel = '';
@@ -704,7 +832,7 @@ const ui = {
         sign = '+';
         colorClass = 'text-emerald-600';
         const b = state.banks.find(bank => bank.id === tx.bankId);
-        bankLabel = b ? b.name : 'Bank';
+        bankLabel = (b ? b.name : 'Bank') + (tx.type === 'bank_in' ? ' (Kas Bank)' : '');
       } else {
         sign = '-';
         colorClass = 'text-slate-900';
@@ -1051,25 +1179,335 @@ const ui = {
     const modal = document.getElementById('modal-wallet');
     if (!modal) return;
     
-    if (typeof forceState === 'boolean') {
-      if (forceState) {
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-      } else {
-        modal.classList.remove('flex');
-        modal.classList.add('hidden');
-        this.resetWalletForm();
-      }
+    const isOpening = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+    if (isOpening) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      this.updateWalletModalUnallocatedHint();
     } else {
-      const willOpen = modal.classList.contains('hidden');
-      if (willOpen) {
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
+      modal.classList.remove('flex');
+      modal.classList.add('hidden');
+      this.resetWalletForm();
+    }
+  },
+
+  updateWalletModalUnallocatedHint() {
+    const btn = document.getElementById('btn-fill-wallet-unallocated');
+    const txt = document.getElementById('wallet-modal-unallocated-text');
+    if (!btn || !txt) return;
+    const { unallocated } = this.getUnallocatedBankBalance();
+    if (unallocated > 0) {
+      txt.innerText = utils.formatRupiah(unallocated);
+      btn.classList.remove('hidden');
+    } else {
+      btn.classList.add('hidden');
+    }
+  },
+
+  fillWalletModalFromUnallocated() {
+    const { unallocated } = this.getUnallocatedBankBalance();
+    const editId = document.getElementById('wallet-edit-id')?.value;
+    const input = document.getElementById('wallet-budget');
+    if (!input) return;
+
+    if (editId) {
+      const wallet = state.wallets.find(w => w.id === editId);
+      const currentBudget = Number(wallet?.budget || 0);
+      input.value = utils.formatNumber(currentBudget + unallocated);
+    } else {
+      input.value = utils.formatNumber(unallocated);
+    }
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  },
+
+  // --- Modal Aksi & Transfer Dana Dompet ---
+  openWalletActionModal(walletId) {
+    const wallet = state.wallets.find(w => w.id === walletId);
+    if (!wallet) return;
+    this.selectedActionWalletId = walletId;
+
+    const walletStats = this.getWalletStats();
+    const bal = walletStats[walletId]?.remaining || 0;
+    const hex = wallet.hex || '#0284c7';
+
+    const avatar = document.getElementById('action-wallet-avatar');
+    if (avatar) {
+      avatar.innerText = wallet.name.charAt(0).toUpperCase();
+      avatar.style.backgroundColor = `${hex}18`;
+      avatar.style.color = hex;
+      avatar.style.border = `1px solid ${hex}35`;
+    }
+
+    const nameEl = document.getElementById('action-wallet-name');
+    if (nameEl) nameEl.innerText = wallet.name;
+
+    const balEl = document.getElementById('action-wallet-balance');
+    if (balEl) balEl.innerText = utils.formatRupiah(bal);
+
+    const { unallocated } = this.getUnallocatedBankBalance();
+    const allocBtn = document.getElementById('btn-action-allocate-bank');
+    const allocBadge = document.getElementById('action-unallocated-badge');
+    if (allocBtn && allocBadge) {
+      if (unallocated > 0) {
+        allocBadge.innerText = utils.formatRupiah(unallocated);
+        allocBtn.classList.remove('hidden');
       } else {
-        modal.classList.remove('flex');
-        modal.classList.add('hidden');
-        this.resetWalletForm();
+        allocBtn.classList.add('hidden');
       }
+    }
+
+    this.showWalletTransferPanel(false);
+    this.toggleModalWalletAction(true);
+  },
+
+  toggleModalWalletAction(forceState) {
+    const modal = document.getElementById('modal-wallet-action');
+    if (!modal) return;
+    const isOpening = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+    if (isOpening) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    } else {
+      modal.classList.remove('flex');
+      modal.classList.add('hidden');
+    }
+  },
+
+  showWalletTransferPanel(show) {
+    const panel = document.getElementById('wallet-transfer-panel');
+    if (!panel) return;
+
+    if (!show) {
+      panel.classList.add('hidden');
+      return;
+    }
+
+    if (state.wallets.length < 2) {
+      alert('Minimal harus ada 2 dompet aktif untuk melakukan transfer dana antar dompet.');
+      return;
+    }
+
+    const walletStats = this.getWalletStats();
+    const fromSelect = document.getElementById('wallet-transfer-from');
+    const toSelect = document.getElementById('wallet-transfer-to');
+
+    if (fromSelect) {
+      fromSelect.innerHTML = state.wallets.map(w => {
+        const bal = walletStats[w.id]?.remaining || 0;
+        return `<option value="${w.id}">${w.name} (Saldo: ${utils.formatRupiah(bal)})</option>`;
+      }).join('');
+      if (this.selectedActionWalletId && state.wallets.some(w => w.id === this.selectedActionWalletId)) {
+        fromSelect.value = this.selectedActionWalletId;
+      }
+    }
+
+    this.onWalletTransferSourceChange();
+
+    const amtInput = document.getElementById('wallet-transfer-amount');
+    if (amtInput) amtInput.value = '';
+    const noteInput = document.getElementById('wallet-transfer-note');
+    if (noteInput) noteInput.value = '';
+
+    panel.classList.remove('hidden');
+    if (toSelect && amtInput) setTimeout(() => amtInput.focus(), 50);
+  },
+
+  onWalletTransferSourceChange() {
+    const fromSelect = document.getElementById('wallet-transfer-from');
+    const toSelect = document.getElementById('wallet-transfer-to');
+    if (!fromSelect || !toSelect) return;
+
+    const fromId = fromSelect.value;
+    const walletStats = this.getWalletStats();
+    const otherWallets = state.wallets.filter(w => w.id !== fromId);
+    const currentTo = toSelect.value;
+
+    toSelect.innerHTML = otherWallets.map(w => {
+      const bal = walletStats[w.id]?.remaining || 0;
+      return `<option value="${w.id}">${w.name} (Saldo: ${utils.formatRupiah(bal)})</option>`;
+    }).join('');
+
+    if (currentTo && otherWallets.some(w => w.id === currentTo)) {
+      toSelect.value = currentTo;
+    }
+  },
+
+  setQuickWalletTransferAmount(mode) {
+    const fromId = document.getElementById('wallet-transfer-from')?.value;
+    const input = document.getElementById('wallet-transfer-amount');
+    if (!input) return;
+    const walletStats = this.getWalletStats();
+    const avail = Math.max(0, walletStats[fromId]?.remaining || 0);
+
+    const target = mode === 'all' ? avail : Number(mode || 0);
+    input.value = target > 0 ? utils.formatNumber(target) : '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  },
+
+  allocateToSelectedWallet() {
+    const targetId = this.selectedActionWalletId;
+    this.toggleModalWalletAction(false);
+    this.openAllocateBankModal(targetId);
+  },
+
+  expenseFromSelectedWallet() {
+    const targetId = this.selectedActionWalletId;
+    this.toggleModalWalletAction(false);
+    this.switchTab('add');
+    this.setTxType('out');
+    const select = document.getElementById('tx-wallet');
+    if (select && targetId) {
+      select.value = targetId;
+      this.updateExpenseWalletStatus();
+    }
+  },
+
+  editSelectedWallet() {
+    const targetId = this.selectedActionWalletId;
+    this.toggleModalWalletAction(false);
+    if (targetId) app.editWallet(targetId);
+  },
+
+  // --- Modal Alokasi Sisa Saldo Bank ke Dompet ---
+  openAllocateBankModal(preselectWalletId = '') {
+    const { unallocated } = this.getUnallocatedBankBalance();
+    if (unallocated <= 0) {
+      this.showToast('Semua saldo kas bank sudah teralokasi ke dompet (Klop 100%).', 'info');
+      this.toggleModalAllocateBank(false);
+      return;
+    }
+
+    const availEl = document.getElementById('allocate-available-text');
+    if (availEl) availEl.innerText = utils.formatRupiah(unallocated);
+
+    const walletStats = this.getWalletStats();
+    const select = document.getElementById('allocate-wallet-select');
+    const pills = document.getElementById('allocate-wallet-pills');
+
+    if (select) {
+      const currentVal = preselectWalletId || select.value;
+      select.innerHTML = state.wallets.map(w => {
+        const bal = walletStats[w.id]?.remaining || 0;
+        return `<option value="${w.id}">${w.name} (Saldo: ${utils.formatRupiah(bal)})</option>`;
+      }).join('');
+      if (currentVal && state.wallets.some(w => w.id === currentVal)) {
+        select.value = currentVal;
+      }
+    }
+
+    if (pills) {
+      pills.innerHTML = state.wallets.map(w => `
+        <button type="button" onclick="ui.selectAllocateWallet('${w.id}')"
+          class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-900 border border-slate-200/80 text-[11px] font-semibold text-slate-700 transition cursor-pointer">
+          + ${w.name}
+        </button>
+      `).join('');
+    }
+
+    const amtInput = document.getElementById('allocate-amount');
+    if (amtInput) {
+      amtInput.value = utils.formatNumber(unallocated);
+    }
+
+    const noteInput = document.getElementById('allocate-note');
+    if (noteInput) noteInput.value = '';
+
+    this.toggleModalAllocateBank(true);
+  },
+
+  toggleModalAllocateBank(forceState) {
+    const modal = document.getElementById('modal-allocate-bank');
+    if (!modal) return;
+    const isOpening = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+    if (isOpening) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    } else {
+      modal.classList.remove('flex');
+      modal.classList.add('hidden');
+    }
+  },
+
+  selectAllocateWallet(walletId) {
+    const select = document.getElementById('allocate-wallet-select');
+    if (select) select.value = walletId;
+  },
+
+  setQuickAllocateAmount(ratio) {
+    const { unallocated } = this.getUnallocatedBankBalance();
+    const input = document.getElementById('allocate-amount');
+    if (!input) return;
+    const val = Math.max(0, Math.round(unallocated * ratio));
+    input.value = val > 0 ? utils.formatNumber(val) : '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  },
+
+  // --- Modal Pemasukan Per Bank ---
+  openBankIncomeModal(bankId = '') {
+    const bankStats = this.getBankStats();
+    const bankSelect = document.getElementById('bank-income-bank-select');
+    if (bankSelect) {
+      bankSelect.innerHTML = state.banks.map(b => {
+        const bal = bankStats[b.id]?.current || 0;
+        return `<option value="${b.id}">${b.name} (Saldo: ${utils.formatRupiah(bal)})</option>`;
+      }).join('');
+      if (bankId && state.banks.some(b => b.id === bankId)) {
+        bankSelect.value = bankId;
+      }
+    }
+
+    const walletStats = this.getWalletStats();
+    const walletSelect = document.getElementById('bank-income-wallet');
+    if (walletSelect) {
+      walletSelect.innerHTML = state.wallets.map(w => {
+        const bal = walletStats[w.id]?.remaining || 0;
+        return `<option value="${w.id}">${w.name} (Saldo: ${utils.formatRupiah(bal)})</option>`;
+      }).join('');
+    }
+
+    const amtInput = document.getElementById('bank-income-amount');
+    if (amtInput) amtInput.value = '';
+    const descInput = document.getElementById('bank-income-desc');
+    if (descInput) descInput.value = '';
+
+    const bankOnlyRadio = document.querySelector('input[name="bank-income-mode"][value="bank_only"]');
+    if (bankOnlyRadio) bankOnlyRadio.checked = true;
+    this.onBankIncomeModeChange();
+
+    this.toggleModalBankIncome(true);
+    if (amtInput) setTimeout(() => amtInput.focus(), 60);
+  },
+
+  toggleModalBankIncome(forceState) {
+    const modal = document.getElementById('modal-bank-income');
+    if (!modal) return;
+    const isOpening = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+    if (isOpening) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    } else {
+      modal.classList.remove('flex');
+      modal.classList.add('hidden');
+    }
+  },
+
+  setQuickBankIncomeAmount(addAmount) {
+    const input = document.getElementById('bank-income-amount');
+    if (!input) return;
+    const current = utils.parseNumber(input.value) || 0;
+    input.value = utils.formatNumber(current + addAmount);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  },
+
+  onBankIncomeModeChange() {
+    const selected = document.querySelector('input[name="bank-income-mode"]:checked')?.value || 'bank_only';
+    const wrap = document.getElementById('bank-income-wallet-wrap');
+    if (wrap) {
+      wrap.classList.toggle('hidden', selected !== 'direct_wallet');
     }
   },
 
@@ -1365,40 +1803,29 @@ const ui = {
   },
 
   renderMain() {
-    // 1. Hitung Total Kas Nyata dari Seluruh Rekening Bank (Total Saldo Likuid)
-    const bankStats = this.getBankStats();
-    let totalBankCash = 0;
-    Object.values(bankStats).forEach(b => totalBankCash += Number(b.current || 0));
+    // 1. Hitung Total Kas Nyata Bank, Mutasi Dompet & Sisa Saldo Bank Belum Teralokasi
+    const walletStats = this.getWalletStats();
+    const { totalBankCash, diff, unallocated } = this.getUnallocatedBankBalance();
 
     // Total Saldo Likuid adalah total dari saldo bank (Count-Up Interaktif dari 0)
     const totalSaldoEl = document.getElementById('total-saldo');
     if (totalSaldoEl) this.animateNumber(totalSaldoEl, totalBankCash, 1100);
 
-    // 2. Hitung Mutasi Dompet & Ringkasan Finansial Periode Terpilih
-    const walletStats = {};
-    state.wallets.forEach(w => walletStats[w.id] = { spent: 0, weeklySpent: 0, monthlySpent: 0, income: 0 });
-
+    // 2. Hitung Ringkasan Finansial Periode Terpilih
     let sumIncome = 0;
     let sumExpense = 0;
 
     state.transactions.forEach(tx => {
-      if (tx.type === 'transfer') return;
+      if (tx.type === 'transfer' || tx.type === 'wallet_transfer' || tx.type === 'wallet_alloc') return;
       const amount = Number(tx.amount);
       const txDate = new Date(tx.fullDate);
       const isSelectedMonth = (state.filterMonth === 'all' || txDate.getMonth() === Number(state.filterMonth)) &&
                               (state.filterYear === 'all' || txDate.getFullYear() === Number(state.filterYear));
 
-      if (walletStats[tx.walletId]) {
-        if (tx.type === 'in') {
-          walletStats[tx.walletId].income += amount;
-          if (isSelectedMonth) sumIncome += amount;
-        } else if (tx.type === 'out') {
-          walletStats[tx.walletId].spent += amount;
-          if (isSelectedMonth) sumExpense += amount;
-
-          if (utils.isWithinCurrentWeek(tx.fullDate)) walletStats[tx.walletId].weeklySpent += amount;
-          if (utils.isWithinCurrentMonth(tx.fullDate)) walletStats[tx.walletId].monthlySpent += amount;
-        }
+      if (tx.type === 'in' || tx.type === 'bank_in') {
+        if (isSelectedMonth) sumIncome += amount;
+      } else if (tx.type === 'out') {
+        if (isSelectedMonth) sumExpense += amount;
       }
     });
     
@@ -1409,27 +1836,32 @@ const ui = {
     if (expEl) this.animateNumber(expEl, sumExpense, 950);
     if (netEl) this.animateNumber(netEl, sumIncome - sumExpense, 1000);
 
-    // 3. Hitung Total Saldo Dompet & Validasi Sinkronisasi Kas Bank vs Dompet
-    let totalWalletsCash = 0;
-    state.wallets.forEach(w => {
-      const stats = walletStats[w.id] || { spent: 0, income: 0 };
-      totalWalletsCash += (Number(w.budget || 0) + stats.income - stats.spent);
-    });
-
-    const diff = Math.abs(totalBankCash - totalWalletsCash);
+    // 3. Validasi Sinkronisasi Kas Bank vs Dompet & Banner Otomatis Sisa Saldo Bank
+    const absDiff = Math.abs(diff);
     const syncBadge = document.getElementById('balance-sync-badge');
     const syncDot = document.getElementById('balance-sync-dot');
     const syncText = document.getElementById('balance-sync-text');
 
     if (syncBadge && syncDot && syncText) {
-      if (diff === 0) {
+      if (absDiff === 0) {
         syncBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 text-emerald-200';
         syncDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
         syncText.innerText = 'Klop 100% (Kas Bank = Dompet)';
       } else {
         syncBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-amber-500/20 backdrop-blur-md border border-amber-400/30 text-amber-200';
         syncDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
-        syncText.innerText = `Selisih: ${utils.formatRupiah(diff)} (Perlu Penyesuaian)`;
+        syncText.innerText = `Selisih: ${utils.formatRupiah(absDiff)} (Perlu Penyesuaian)`;
+      }
+    }
+
+    const unallocatedBanner = document.getElementById('unallocated-bank-banner');
+    const unallocatedAmountEl = document.getElementById('dashboard-unallocated-amount');
+    if (unallocatedBanner) {
+      if (unallocated > 0) {
+        unallocatedBanner.classList.remove('hidden');
+        if (unallocatedAmountEl) unallocatedAmountEl.innerText = utils.formatRupiah(unallocated);
+      } else {
+        unallocatedBanner.classList.add('hidden');
       }
     }
 
@@ -1439,8 +1871,8 @@ const ui = {
     if (walletListEl) walletListEl.innerHTML = '';
 
     state.wallets.forEach((w, idx) => {
-      const stats = walletStats[w.id] || { spent: 0, weeklySpent: 0, monthlySpent: 0, income: 0 };
-      const remaining = Number(w.budget || 0) + stats.income - stats.spent;
+      const stats = walletStats[w.id] || { spent: 0, weeklySpent: 0, monthlySpent: 0, income: 0, remaining: Number(w.budget || 0) };
+      const remaining = stats.remaining;
       const maxLimit = Number(w.maxLimit) || 0;
       const monthlyLimit = Number(w.monthlyLimit) || 0;
       
@@ -1485,7 +1917,7 @@ const ui = {
         }
 
         walletListEl.innerHTML += `
-          <div class="bg-white border border-slate-200/90 hover:border-sky-300/80 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group cascade-item" style="animation-delay: ${utils.getSafeStaggerDelay(idx, 0.08, 0.045)}">
+          <div onclick="ui.openWalletActionModal('${w.id}')" role="button" tabindex="0" class="bg-white border border-slate-200/90 hover:border-sky-400 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group cascade-item cursor-pointer active:scale-[0.99]" style="animation-delay: ${utils.getSafeStaggerDelay(idx, 0.08, 0.045)}">
             <div class="flex items-start justify-between mb-4">
               <div class="flex items-center gap-3">
                 <div class="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shadow-xs" style="background-color: ${hexColor}15; color: ${hexColor}; border: 1px solid ${hexColor}30;">
@@ -1529,6 +1961,10 @@ const ui = {
                   Mingguan: <span class="font-medium text-slate-600 font-mono">${utils.formatRupiah(stats.weeklySpent)}</span>
                 </div>
               `}
+              <div class="pt-1.5 flex items-center justify-between text-[10px] font-semibold text-sky-600 group-hover:text-sky-700">
+                <span>Tekan untuk Transfer / Aksi</span>
+                <span class="group-hover:translate-x-0.5 transition-transform">➔</span>
+              </div>
             </div>
           </div>
         `;
@@ -1539,7 +1975,15 @@ const ui = {
 
     const selectEl = document.getElementById('tx-wallet');
     if (selectEl) {
-      selectEl.innerHTML = state.wallets.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+      const currentVal = selectEl.value;
+      selectEl.innerHTML = state.wallets.map(w => {
+        const rem = walletStats[w.id]?.remaining || 0;
+        return `<option value="${w.id}">${w.name} (Saldo: ${utils.formatRupiah(rem)})</option>`;
+      }).join('');
+      if (currentVal && state.wallets.some(w => w.id === currentVal)) {
+        selectEl.value = currentVal;
+      }
+      this.updateExpenseWalletStatus();
     }
 
     this.renderBanks();
@@ -1547,6 +1991,7 @@ const ui = {
     this.renderCategories();
     this.renderTransactions();
     this.renderModalWalletList();
+    this.updateWalletModalUnallocatedHint();
     
     if (!document.querySelector('.tab-content.active')) {
       this.switchTab('dashboard');
@@ -1582,15 +2027,18 @@ const ui = {
       
       const chronoTxs = state.transactions
         .map((tx, idx) => ({ ...tx, realIndex: idx }))
-        .filter(tx => tx.walletId === wallet.id)
+        .filter(tx => tx.walletId === wallet.id || tx.fromWalletId === wallet.id || tx.toWalletId === wallet.id)
         .sort((a, b) => new Date(a.fullDate) - new Date(b.fullDate));
 
       chronoTxs.forEach(tx => {
         const amt = Number(tx.amount || 0);
-        if (tx.type === 'in') {
+        if (tx.type === 'in' || tx.type === 'wallet_alloc') {
           currentBal += amt;
-        } else {
+        } else if (tx.type === 'out') {
           currentBal -= amt;
+        } else if (tx.type === 'wallet_transfer') {
+          if (tx.toWalletId === wallet.id) currentBal += amt;
+          if (tx.fromWalletId === wallet.id) currentBal -= amt;
         }
         runningBalanceMap.set(tx.realIndex, currentBal);
       });
@@ -1616,8 +2064,12 @@ const ui = {
       let income = 0;
       let expense = 0;
       txList.forEach(tx => {
-        if (tx.type === 'in') income += Number(tx.amount || 0);
-        else expense += Number(tx.amount || 0);
+        const amt = Number(tx.amount || 0);
+        if (tx.type === 'in' || tx.type === 'wallet_alloc' || (tx.type === 'wallet_transfer' && tx.toWalletId === wallet.id)) {
+          income += amt;
+        } else if (tx.type === 'out' || (tx.type === 'wallet_transfer' && tx.fromWalletId === wallet.id)) {
+          expense += amt;
+        }
       });
 
       const hex = wallet.hex || '#0284c7';
@@ -1688,9 +2140,16 @@ const ui = {
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${txList.map((tx, idx) => {
-                  const isIncome = tx.type === 'in';
+                  const isWalletTransfer = tx.type === 'wallet_transfer';
+                  const isAlloc = tx.type === 'wallet_alloc';
+                  const isIncome = tx.type === 'in' || isAlloc || (isWalletTransfer && tx.toWalletId === wallet.id);
                   const bankObj = state.banks.find(b => b.id === tx.bankId);
                   const bankName = bankObj ? bankObj.name : '';
+                  const subBadge = isWalletTransfer
+                    ? `<span class="inline-flex items-center text-[9px] font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200/70 px-1.5 py-0.2 rounded">Transfer Dompet</span>`
+                    : isAlloc
+                      ? `<span class="inline-flex items-center text-[9px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/70 px-1.5 py-0.2 rounded">Sisa Saldo Bank</span>`
+                      : (bankName ? `<span class="inline-flex items-center text-[9px] font-semibold text-sky-800 bg-sky-50 border border-sky-200/70 px-1.5 py-0.2 rounded">${bankName}</span>` : '');
                   return `
                     <tr class="hover:bg-sky-50/30 transition-colors group cascade-item" style="animation-delay: ${utils.getSafeStaggerDelay(idx, 0.05, 0.045)}">
                       <td class="py-2.5 px-3 sm:px-4 text-slate-500 font-medium whitespace-nowrap text-[11px] sm:text-xs">
@@ -1698,7 +2157,7 @@ const ui = {
                       </td>
                       <td class="py-2.5 px-2 sm:px-4 text-slate-900 font-semibold text-xs min-w-0">
                         <div class="flex items-center gap-1.5 min-w-0">
-                          <span class="w-1.5 h-1.5 rounded-full flex-shrink-0 ${isIncome ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
+                          <span class="w-1.5 h-1.5 rounded-full flex-shrink-0 ${isWalletTransfer ? 'bg-indigo-500' : (isIncome ? 'bg-emerald-500' : 'bg-rose-500')}"></span>
                           <span class="truncate block max-w-[120px] sm:max-w-xs" title="${tx.desc}">${tx.desc}</span>
                         </div>
                       </td>
@@ -1708,7 +2167,7 @@ const ui = {
                             <span class="w-1.5 h-1.5 rounded-full flex-shrink-0" style="background-color: ${hex};"></span>
                             <span class="truncate">${wallet.name}</span>
                           </span>
-                          ${bankName ? `<span class="inline-flex items-center text-[9px] font-semibold text-sky-800 bg-sky-50 border border-sky-200/70 px-1.5 py-0.2 rounded">${bankName}</span>` : ''}
+                          ${subBadge}
                         </div>
                       </td>
                       <td class="py-2.5 px-3 sm:px-4 text-right whitespace-nowrap font-mono text-xs">
@@ -1745,15 +2204,16 @@ const ui = {
         let totalIn = 0;
         let totalOut = 0;
         allFilteredTxs.forEach(tx => {
-          if (tx.type === 'in') totalIn += Number(tx.amount || 0);
+          if (tx.type === 'in' || tx.type === 'bank_in') totalIn += Number(tx.amount || 0);
           else if (tx.type === 'out') totalOut += Number(tx.amount || 0);
         });
 
         const rowsHTML = displayTxs.map((tx, idx) => {
-          const isIncome = tx.type === 'in';
+          const isIncome = tx.type === 'in' || tx.type === 'bank_in' || tx.type === 'wallet_alloc';
           const isTransfer = tx.type === 'transfer';
+          const isWalletTransfer = tx.type === 'wallet_transfer';
 
-          let indicatorClass = isTransfer ? 'bg-sky-500' : (isIncome ? 'bg-emerald-500' : 'bg-rose-500');
+          let indicatorClass = isTransfer ? 'bg-sky-500' : (isWalletTransfer ? 'bg-indigo-500' : (isIncome ? 'bg-emerald-500' : 'bg-rose-500'));
           let walletBadgeHTML = '';
           let nominalHTML = '';
 
@@ -1769,6 +2229,35 @@ const ui = {
                 ${utils.formatRupiah(tx.amount)}
               </span>
             `;
+          } else if (isWalletTransfer) {
+            const fromW = state.wallets.find(w => w.id === tx.fromWalletId);
+            const toW = state.wallets.find(w => w.id === tx.toWalletId);
+            walletBadgeHTML = `
+              <span class="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px]">
+                <svg class="w-3 h-3 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                <span>${fromW?.name || 'Dompet'} ➔ ${toW?.name || 'Dompet'}</span>
+              </span>
+            `;
+            nominalHTML = `
+              <span class="font-bold text-indigo-700 font-mono">
+                ${utils.formatRupiah(tx.amount)}
+              </span>
+            `;
+          } else if (tx.type === 'bank_in') {
+            const bankObj = state.banks.find(b => b.id === tx.bankId);
+            walletBadgeHTML = `
+              <div class="flex flex-col sm:flex-row sm:items-center gap-1">
+                <span class="inline-flex items-center gap-1 font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded text-[10px]">
+                  <span>${bankObj ? bankObj.name : 'Bank'}</span>
+                </span>
+                <span class="inline-flex items-center text-[9px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/70 px-1.5 py-0.2 rounded">Sisa Saldo Bank</span>
+              </div>
+            `;
+            nominalHTML = `
+              <span class="font-bold text-emerald-600 font-mono">
+                + ${utils.formatRupiah(tx.amount)}
+              </span>
+            `;
           } else {
             const wallet = state.wallets.find(w => w.id === tx.walletId) || { name: 'Dompet', hex: '#0284c7' };
             const hex = wallet.hex || '#0284c7';
@@ -1781,7 +2270,9 @@ const ui = {
                   <span class="w-1.5 h-1.5 rounded-full flex-shrink-0" style="background-color: ${hex};"></span>
                   <span class="truncate">${wallet.name}</span>
                 </span>
-                ${bankName ? `<span class="inline-flex items-center text-[9px] font-semibold text-sky-800 bg-sky-50 border border-sky-200/70 px-1.5 py-0.2 rounded">${bankName}</span>` : ''}
+                ${tx.type === 'wallet_alloc'
+                  ? `<span class="inline-flex items-center text-[9px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/70 px-1.5 py-0.2 rounded">Alokasi Bank</span>`
+                  : (bankName ? `<span class="inline-flex items-center text-[9px] font-semibold text-sky-800 bg-sky-50 border border-sky-200/70 px-1.5 py-0.2 rounded">${bankName}</span>` : '')}
               </div>
             `;
             nominalHTML = `
@@ -1893,7 +2384,7 @@ const ui = {
       `;
 
       state.wallets.forEach(w => {
-        const count = allFilteredTxs.filter(tx => tx.walletId === w.id).length;
+        const count = allFilteredTxs.filter(tx => tx.walletId === w.id || tx.fromWalletId === w.id || tx.toWalletId === w.id).length;
         const isActive = this.selectedTxWalletTab === w.id;
         const btnClass = isActive 
           ? 'bg-sky-600 text-white shadow-xs font-semibold' 
@@ -1933,7 +2424,7 @@ const ui = {
 
     let tablesHTML = '';
     targetWallets.forEach(wallet => {
-      const walletTxs = allFilteredTxs.filter(tx => tx.walletId === wallet.id);
+      const walletTxs = allFilteredTxs.filter(tx => tx.walletId === wallet.id || tx.fromWalletId === wallet.id || tx.toWalletId === wallet.id);
       tablesHTML += buildWalletMutationTable(wallet, walletTxs, false);
     });
 
